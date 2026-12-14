@@ -1,0 +1,4 @@
+# logs contain local paths; keep only results
+*.log
+*.pid
+*.jtl

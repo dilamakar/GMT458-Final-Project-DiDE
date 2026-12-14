@@ -1,690 +1,337 @@
-# DiDe
+# DiDE: A Faster Event Feed for the Citizen Map
 
-<div align="center">
+**GMT 458 Web GIS · Final Assignment: Extending an Openly Available Geospatial Project**
+Dilanur Makar · 2210674005 · Hacettepe University, Department of Geomatics Engineering
 
-![DiDe Logo](https://img.shields.io/badge/DiDe-Location--Based%20Reporting%20Platform-blue?style=for-the-badge)
+| | |
+|---|---|
+| Live (HTTPS) | **https://3-76-170-24.sslip.io** |
+| Repository | https://github.com/dilamakar/GMT458-Final-Project-DiDE |
+| Pull request to DiDE | https://github.com/banbar/GMT458-Final-Project-DiDE/pull/3 |
+| Docker images | `ghcr.io/dilamakar/dide:latest`, `ghcr.io/dilamakar/dide-postgis:17` |
+| CI/CD | [GitHub Actions](https://github.com/dilamakar/GMT458-Final-Project-DiDE/actions) |
+| Original DiDE documentation | [docs/DiDe-README.md](docs/DiDe-README.md) |
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
-[![Node.js](https://img.shields.io/badge/Node.js-22+-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13+-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Bootstrap](https://img.shields.io/badge/Bootstrap-5.x-7952B3?style=for-the-badge&logo=bootstrap&logoColor=white)](https://getbootstrap.com/)
-
-**An open-source, location-based event reporting and monitoring platform built on PostgreSQL/PostGIS. Users submit reports via web or mobile, and administrators track and manage them through an interactive map interface.**
-
-[Features](#features) •
-[Quick Start (Localhost)](#quick-start--localhost) •
-[Production Deployment (Ubuntu)](#production-deployment--ubuntu-server) •
-[Data Integration](#data-integration--case-study) •
-[WFS Service](#wfs-service-setup) •
-[Environment Variables](#environment-variables)
-
-</div>
-
-
----
----
-
-## Table of Contents
-
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [System Requirements](#system-requirements)
-- [Environment Variables](#environment-variables)
-- [Quick Start (Docker)](#quick-start--docker)
-- [Quick Start (Localhost)](#quick-start--localhost)
-- [Tests and CI/CD](#tests-and-cicd)
-- [Event Feed Cache](#event-feed-cache)
-- [Adding Supervisors and Users](#adding-supervisors-and-users)
-- [Production Deployment (Ubuntu Server)](#production-deployment--ubuntu-server)
-- [Data Integration (Case Study)](#data-integration--case-study)
-- [WFS Service Setup](#wfs-service-setup)
-- [Security](#security)
-- [Project Structure](#project-structure)
+![Live DiDE map over HTTPS](images/ss/01-live-map.png)
 
 ---
 
-## Features
+## Contents
 
-**Map-Based Event Management** — Interactive map using Leaflet.js, report submission by clicking on the map or using live location, marker clustering.
-
-**Multimedia Support** — Photo/video upload, direct camera capture, video recording, lightbox preview.
-
-**Voice Input** — Voice descriptions using the Web Speech API.
-
-**Role-Based Access Control** — User (submit reports), Supervisor (manage all reports, event types, users, and existing data integration).
-
-**Filtering & Export** — Filter by date range, event type, user, email domain; GeoJSON export.
-
-**Multi-Language Support** — Dynamic language system (default language configurable via `.env`; TR, EN, IT and more can be added).
-
-**Existing Data Integration** — Display existing geographic data from PostgreSQL (buildings, roads, etc.) on the map as Public or Private layers.
-
-**Aggregation Layer** — Hexagonal grid-based region selection and region-based event management.
-
-**Raster Layer Support** — Display GeoTIFF files as background layers on the map.
-
-**Security** — JWT tokens, 2FA/TOTP, email verification, bcrypt password hashing, XSS and SQL injection protection.
+1. [Repository layout](#1-repository-layout)
+2. [Contribution and motivation](#2-contribution-and-motivation)
+3. [Performance testing with JMeter](#3-performance-testing-with-jmeter)
+4. [Docker image](#4-docker-image)
+5. [Deployment on AWS with HTTPS](#5-deployment-on-aws-with-https)
+6. [CI/CD with GitHub Actions](#6-cicd-with-github-actions)
+7. [AI usage](#7-ai-usage)
+8. [Pull request](#8-pull-request)
+9. [References](#references)
 
 ---
 
-## Tech Stack
+## 1. Repository layout
 
-| Category | Technology |
-|----------|-----------|
-| Backend | Node.js, Express.js |
-| Database | PostgreSQL + PostGIS |
-| Authentication | JWT, bcrypt, Speakeasy (TOTP) |
-| Frontend | Vanilla JavaScript, Bootstrap 5, Leaflet.js |
-| Email | Nodemailer |
-| File Handling | Multer |
+The fork keeps the DiDE structure and adds the folders below. Everything I added is listed;
+the rest is the original project.
 
----
-
-## System Requirements
-
-### For Localhost (Local Development)
-
-- **Node.js** v18 or higher (v22+ recommended)
-- **PostgreSQL** v13 or higher + **PostGIS** extension
-- **npm**
-- **pgAdmin 4** — Required for running SQL queries on your local machine. Download from [pgadmin.org](https://www.pgadmin.org/download/).
-- **OS:** Windows, Linux, or macOS
-
-> **Note for localhost users:** All SQL operations in this guide (creating databases, running table scripts, adding data) are performed through the **pgAdmin 4** graphical interface. Instructions below describe exactly where to click in pgAdmin 4.
-
-### For Production (Ubuntu Server)
-
-- **Ubuntu** 22.04 or 24.04 LTS
-- **A registered domain name** — Required to obtain an SSL certificate. Without a domain, HTTPS/SSL cannot be configured.
-- All other dependencies (Node.js, PostgreSQL, Nginx, etc.) are installed automatically by the setup script.
-
-> **Note for production users:** All SQL operations on Ubuntu Server are performed through the **terminal** (psql command-line tool). There is no graphical interface on the server.
-
-#### PostgreSQL Installation (Localhost only)
-
-**Linux (Ubuntu/Debian):**
-```bash
-sudo apt update
-sudo apt install postgresql postgresql-contrib postgis
-sudo systemctl start postgresql
-sudo systemctl enable postgresql
+```
+.github/workflows/ci-cd.yml   CI/CD pipeline (tests → images → deploy)
+lib/eventFeed.js              the new event feed module (cache, ETag, triggers, bbox)
+index.js                      /api/events_all rewritten to use lib/eventFeed.js
+test/unit/                    13 unit tests (no database)
+test/integration/             14 integration tests (real PostGIS, real server)
+Dockerfile, .dockerignore     web application image
+docker/db/Dockerfile          PostgreSQL 17 + PostGIS 3 image (amd64 + arm64)
+docker-compose.app.yml        app + database stack, "demo" profile with sample data
+deploy/                       Caddy (HTTPS) override and server setup script
+perf/jmeter/citizen_map.jmx   JMeter test plan
+perf/run_benchmarks.sh        runs the before/after test matrix
+perf/results/                 JMeter results (summary + HTML dashboards)
+perf/seed/seed_events.sql     synthetic events for demos and load tests
+docs/event-feed-cache.md      technical description of the contribution
+images/ss/                    screenshots used in this report
 ```
 
-**macOS:**
+## 2. Contribution and motivation
+
+### 2.1 The problem
+
+DiDE is a participatory GIS: citizens look at the map, experts add point events, supervisors
+manage the data. Platforms built on volunteered geographic information are read by many more
+people than the ones who contribute (Goodchild, 2007), so the map's read path has to scale.
+
+In DiDE the map is filled by one endpoint, `GET /api/events_all`. The previous group's Artillery
+test, which is already in the repository (`Artillery-Analysis/outputs/citizen-5000.json`), shows
+that this endpoint is the bottleneck. With 5,000 virtual citizens:
+
+| `/api/events_all` (Artillery, previous group) | Value |
+|---|---|
+| mean response time | 13.4 s |
+| median response time | 12.7 s |
+| HTTP 500 responses | 775 |
+| data downloaded in the whole test | 4.8 GB |
+
+Reading the handler showed why. On **every** call it:
+
+1. ran an `UPDATE` on the event table (the time-dependent expiry sweep), even when nothing had expired,
+2. selected **all** active events, with a join and a correlated `EXISTS` for every row,
+3. for visitors, removed restricted events in JavaScript *after* reading them from the database,
+4. serialised and gzipped the whole list again, with `zlib.gzipSync`, which blocks Node's event loop.
+
+The result does not change until someone writes to `event`, `event_type` or `agrees`, so the
+server was repeating the same expensive work for an identical answer.
+
+While reading the code I also found three small problems in the upstream repository, which the
+pull request fixes: unresolved merge-conflict markers in `README.md`, the `mime-types` package
+being required by `index.js` but missing from `package.json`, and a documented sample password
+(`12345Aa`) that the database's own password policy rejects.
+
+### 2.2 What I added
+
+The idea comes from the Web's architecture: responses should be cacheable and clients should be
+able to ask "has this changed?" instead of downloading it again (Fielding & Taylor, 2002), and a
+cache is only useful if it is invalidated correctly (Wang, 1999). The hard part in DiDE is the
+invalidation, because events are written by the API, by the QField ingest loop, by the expiry
+sweep, by other Node workers and sometimes by hand in pgAdmin.
+
+| Piece | What it does |
+|---|---|
+| **Change triggers + LISTEN/NOTIFY** | Statement-level triggers on `event`, `event_type` and `agrees` call `pg_notify` when at least one row really changed. Each Node process listens and keeps a data version. NOTIFY is only delivered after `COMMIT` and takes no row lock, so it cannot block or deadlock writers, and it sees every writer listed above. |
+| **ETag + 304 Not Modified** | Every feed response has a weak ETag made from the data version, the viewer and the bbox. If the browser sends the same tag back, the server answers 304 before running the query. Logged-in users get their own tags because their rows contain `is_mine` and `i_agreed`. |
+| **Shared visitor cache** | The anonymous feed is built once per data version (JSON + gzip) and sent as bytes to every visitor. When the version changes, concurrent requests share one query (single flight). |
+| **Visitor filter in SQL** | Restricted events are filtered in the `WHERE` clause, so they never leave the database. |
+| **Throttled expiry sweep** | On reads the expiry `UPDATE` runs at most every 15 s instead of on every request. |
+| **`bbox` parameter** | `?bbox=minLng,minLat,maxLng,maxLat` returns only events in a rectangle, using the GIST (R-tree) index on `event.geom` (Guttman, 1984). |
+| **`FEED_CACHE=false`** | Turns everything off and restores the original behaviour. |
+
+The JSON the frontend receives is exactly the same as before, so no frontend change was needed:
+`fetch()` uses the browser's HTTP cache, so returning visitors automatically send `If-None-Match`.
+
+Before writing the cache I first tried keeping the version in a one-row table that every trigger
+updated. I dropped that design because two transactions that update events in a different order
+could deadlock on that row. LISTEN/NOTIFY has no such lock.
+
+The full description, configuration and trade-offs are in
+[docs/event-feed-cache.md](docs/event-feed-cache.md).
+
+### 2.3 Tests
+
+DiDE had no tests (`npm test` only printed "No tests specified"). I added:
+
+- **13 unit tests** for `lib/eventFeed.js`: bbox parsing, ETag matching, LRU cache, single flight,
+  throttling, version handling, SQL injection guard.
+- **14 integration tests** that create a temporary PostGIS database, load the official schema,
+  start the real server twice (cache on and off) and call it over HTTP. They check that visitors
+  never see restricted events or personal fields, that both modes return **identical rows**, that
+  304s work, that inserts, deactivations and agreements invalidate the cache, that an `UPDATE`
+  touching no rows does not, that bbox and expiry work, and that the triggers exist.
+
+![Tests passing locally](images/ss/02-tests.png)
+
+## 3. Performance testing with JMeter
+
+### 3.1 Test plan
+
+`perf/jmeter/citizen_map.jmx` simulates citizens opening the map. One iteration is one page
+visit: `GET /api/config`, `GET /api/events_all`, `GET /api/public/geom-tables`, then 0.5 s think
+time. Requests send browser headers (gzip), a response assertion accepts 200 or 304, and an HTTP
+Cache Manager plays the browser cache:
+
+- **first visit** (`FRESH=true`): the cache is cleared on every iteration, so every request is a new visitor;
+- **returning visitor** (`FRESH=false`): the cache keeps ETags and revalidates with `If-None-Match`.
+
+Everything is set from the command line (`-JHOST`, `-JTHREADS`, `-JDURATION` …), so the same
+plan runs against localhost or the live HTTPS server.
+
+![JMeter test plan](images/ss/03-jmeter-plan.png)
+
+### 3.2 Method
+
+`perf/run_benchmarks.sh` runs a 12-run matrix: **1,000 / 10,000 / 50,000 events** (60 % public),
+**upstream DiDE** (commit `6606e85`) vs **this fork**, **first visit** vs **returning visitor**.
+Each run uses 100 concurrent threads for 60 s (10 s ramp-up). Both servers use the same database
+(PostgreSQL 17 + PostGIS 3 in Docker), the same `.env` and the same machine (Node 25),
+and only one server runs at a time. Data come from `perf/seed/seed_events.sql`.
+
+### 3.3 Results
+
+`/api/events_all` only; "Pages/s" is completed map loads per second.
+
+| Events | Visitor | Version | Pages/s | Median | p95 | p99 | 304 share | Errors | MB received per page |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | first visit | upstream | 59.6 | 18 ms | 49 ms | 107 ms | 0% | 0 | 0.02 |
+| 1,000 | first visit | **this fork** | 60.7 | 3 ms | 5 ms | 9 ms | 0% | 0 | 0.02 |
+| 1,000 | returning | upstream | 59.1 | 28 ms | 61 ms | 284 ms | 0% | 0 | 0.02 |
+| 1,000 | returning | **this fork** | 60.9 | 1 ms | 3 ms | 7 ms | 95% | 0 | 0.00 |
+| 10,000 | first visit | upstream | 13.7 | 2.9 s | 4.1 s | 5.0 s | 0% | 0 | 0.24 |
+| 10,000 | first visit | **this fork** | 60.1 | 11 ms | 22 ms | 41 ms | 0% | 0 | 0.23 |
+| 10,000 | returning | upstream | 13.7 | 4.3 s | 5.3 s | 5.7 s | 0% | 0 | 0.25 |
+| 10,000 | returning | **this fork** | 60.9 | 1 ms | 7 ms | 16 ms | 95% | 0 | 0.01 |
+| 50,000 | first visit | upstream | 3.6 | 14.0 s | 19.6 s | 20.3 s | 0% | 142 | 1.04 |
+| 50,000 | first visit | **this fork** | 56.3 | 42 ms | 385 ms | 833 ms | 0% | 0 | 1.15 |
+| 50,000 | returning | upstream | 3.2 | 13.7 s | 24.5 s | 27.3 s | 0% | 157 | 0.90 |
+| 50,000 | returning | **this fork** | 60.8 | 1 ms | 3 ms | 42 ms | 96% | 0 | 0.04 |
+
+What the numbers show:
+
+- **The upstream feed does not scale with the data.** Its median grows from 18 ms (1,000 events)
+  to 2.9 s (10,000) and 14.0 s (50,000), and at 50,000 events the server completes only
+  3.2–3.6 map loads per second. It also fails: 142 and 157 requests returned HTTP 500
+  because no database connection became free in time (`timeout exceeded when trying to
+  connect` in the server log). This is the same failure the previous Artillery test recorded.
+- **With the cache the median stays in milliseconds at every size** (42 ms for first visits and
+  1 ms for returning visitors at 50,000 events), throughput rises from 3.6 to 56.3 map loads
+  per second for first visits (×16) and from 3.2 to 60.8 for returning visitors (×19), and there
+  are **no errors**.
+- **Returning visitors get 304s.** 95–96 % of their feed requests were answered with
+  "304 Not Modified" and no body, so per page they downloaded about 0.04 MB instead of
+  about 1.1 MB at 50,000 events.
+- **First visits still download the full feed** (the same ~1.1 MB gzip body), but it is built
+  once and copied from memory instead of being queried, serialised and compressed per request.
+  Their p95/p99 (385/833 ms) are mostly the time to send 1.1 MB to 100 clients at once.
+- With 100 threads and 0.5 s think time the test cannot exceed roughly 60–65 map loads per
+  second, so at 1,000 events both versions reach that ceiling; the difference there is latency
+  (18 ms → 3 ms).
+- In the "over time" chart the only peak of this fork (about 100 ms) is at the start, while the
+  100 threads ramp up and every client still downloads the feed once; after that the feed is
+  answered in about 1 ms for the rest of the run.
+
+![Feed median response time, before and after](images/ss/04-jmeter-median.png)
+
+![JMeter dashboard – upstream, 50,000 events](images/ss/05-jmeter-baseline-50k.png)
+
+![JMeter dashboard – this fork, 50,000 events](images/ss/06-jmeter-feedcache-50k.png)
+
+![Response times over time – upstream vs this fork, 50,000 events](images/ss/07-jmeter-over-time.png)
+
+The HTML dashboards for all 12 runs are in `perf/results/reports/` (open `index.html`), the raw
+numbers in `perf/results/summary.csv`.
+
+### 3.4 Live server
+
+The same plan was also run against the deployed HTTPS server (50 threads, 60 s, returning visitors, from Ankara to the server in Frankfurt: median 51 ms, of which about 46 ms is network round trip; 94 % 304 responses; 0 errors).
+
+![JMeter against the live HTTPS server](images/ss/08-jmeter-live.png)
+
+## 4. Docker image
+
+Two images are built by CI for **linux/amd64 and linux/arm64** and published on GitHub Container
+Registry:
+
+| Image | Contents |
+|---|---|
+| `ghcr.io/dilamakar/dide:latest` | Node 22 slim, production dependencies, runs as the non-root `node` user, `HEALTHCHECK` on `/health`, uploads on a volume |
+| `ghcr.io/dilamakar/dide-postgis:17` | `postgres:17` + PostGIS 3. The official `postgis/postgis` image is published for amd64 only; this one also runs natively on ARM computers, so every peer can test the project at full speed |
+
+To test it, only Docker is needed:
+
 ```bash
-brew install postgresql postgis
-brew services start postgresql
-```
-
-**Windows:** Download and install from [postgresql.org](https://www.postgresql.org/download/windows/). Install PostGIS via Stack Builder.
-
-#### pgAdmin 4 Installation (Localhost only)
-
-Download and install pgAdmin 4 from [pgadmin.org/download](https://www.pgadmin.org/download/). It is available for Windows, macOS, and Linux.
-
-After installation, open pgAdmin 4 and connect to your local PostgreSQL server:
-1. In the left panel, right-click **Servers** → **Register** → **Server**
-2. Under the **General** tab, give it a name (e.g. `Local`)
-3. Under the **Connection** tab: Host = `127.0.0.1`, Port = `5432`, Username = `postgres`
-4. Enter your PostgreSQL password and click **Save**
-
----
-
-## Environment Variables
-
-Create a `.env` file in the project root directory. Parameters marked as **hardcoded** do not need to be added to `.env` — they are set automatically in the application code.
-
-```env
-# ── SERVER ──
-PORT=3000                                          # Port the application runs on
-                                                   # Example: PORT=3000
-CORS_ORIGIN=http://localhost:3000                  # Comma-separated list of allowed frontend origins
-                                                   # Example (production): CORS_ORIGIN=https://yourdomain.com
-
-# ── POSTGRESQL DATABASE ──
-PGUSER=postgres                                    # PostgreSQL username
-PGPASSWORD=your_password                           # Enter your PostgreSQL password
-PGDATABASE=dide_db                                 # Enter your Name of the database
-PGPOOL_MAX=150                                     # Max number of DB connections in the pool
-                                                   
-
-# ── JWT SECURITY ──
-JWT_SECRET=dev-secret                              # Secret key used to sign JWT tokens — must be a long random string in production
-                                                   #You can write whatever you want in this section, but write something that's not easily guessable.
-                                                   # Example: JWT_SECRET=xK9#mP2$qL8vRn5wYz
-# ── EMAIL VERIFICATION ──
-VERIFY_EMAIL_TEXT=terms_conditions.html            # HTML file displayed during email verification
-                                                   # Example: VERIFY_EMAIL_TEXT=terms_conditions.html
-# ── SMTP EMAIL ──
-SMTP_HOST=smtp.gmail.com                           # SMTP server hostname
-SMTP_PORT=587                                      
-SMTP_USER=your@gmail.com                           # Enter Sender email address
-SMTP_PASS=app_password                             # SMTP password or Gmail App Password  Example: SMTP_PASS=abcdefghijklmnop
-SMTP_FROM_NAME=DiDe                                # Display name shown in the From field of outgoing emails
-SMTP_FROM_EMAIL=your@gmail.com                     # Enter the same Sender email address
-                                                  
-# ── SITE SETTINGS ──
-SITE_TITLE=DiDe                                    # Browser tab title and page heading
-SITE_LOGO_URL=/DiDe-Logo.png                       # Path to the logo 
-
-# ── ALLOWED EMAIL DOMAINS FOR REGISTRATION ──
-ALLOWED_EMAIL_DOMAIN=                              # Semicolon-separated list of allowed email domains; leave empty to allow all
-                                                   # Example: ALLOWED_EMAIL_DOMAIN=hacettepe.edu.tr;gmail.com
-# ── MAP SETTINGS ──
-MAP_INITIAL_LAT=45.4642                            # Map center latitude on first load for Milano (45.4642)
-MAP_INITIAL_LNG=9.1900                             # Map center longitude on first load for Milano (9.1900)
-MAP_INITIAL_ZOOM=12                                # Initial zoom level (1 = world, 12= Campus, 18 = street level)
-
-# ── LANGUAGE SETTING ──
-DEFAULT_LANG=IT                                    # Default UI language; must match a file name in the i18n/ folder  
-                                                   # Example: TR, IT
-# ── CASE STUDY (RASTER LAYER) ──
-CASE_STUDY=Milano                                  # Folder name under case_study/; TIF files are read from case_study/<CASE_STUDY>/raw_data/Raster/
-                                                   # Example: CASE_STUDY=Ankara  → reads from case_study/Ankara/raw_data/Raster/
-# ── GIS / AGGREGATION SETTINGS ──
-AGGREGATION_LAYER=                                 # PostGIS table name for the aggregation/hexagonal grid layer; leave empty to disable
-                                                   # Example: AGGREGATION_LAYER=h3_milan
-Display_Attribute=                                 # Column(s) shown in the aggregation grid info popup (semicolon-separated)
-                                                   # Example: Display_Attribute=h3_index;district_name
-
-# ── QFIELD SYNC ──
-QFIELD_SYNC_ROOT=                                  # Absolute path to the QField sync folder; leave empty to disable
-                                                   # Example: QFIELD_SYNC_ROOT=/var/www/dide/qfield-sync
-
-                                                   
-# Restrict GNSS? False: Data input by clicking on the map is okay.
-restrictGNSS=False
-
-OPEN_DATA=False
-LICENSE_CITIZEN=citizen_license.txt
-LICENSE_EXPERT=expert_license.txt
-LICENSE_SUPERVISOR=expert_license.txt
-
-EMAIL_ENCRYPTION_KEY=cbd22be5476baa21cd11402858bfdde4699d022d90ad83b9246f5f9936fd341e
-
-# ? (EVENT_TYPE_VALIDITY_UNITS=days;months;seconds)
-EVENT_TYPE_VALIDITY_UNITS=seconds
-
-# ── EVENT FEED CACHE (optional, see "Event Feed Cache") ──
-FEED_CACHE=true                                    # false = original behaviour (no cache, no ETag)
-FEED_CACHE_MAX_AGE_MS=60000                        # cache entries are never older than this
-EXPIRY_SWEEP_INTERVAL_MS=15000                     # time-dependent expiry runs at most this often on reads
-```
-
-> **For Gmail users:** Enable 2-Step Verification in your Google Account, then generate an App Password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) and use it as `SMTP_PASS`.
-
----
-
-## Quick Start — Docker
-
-The quickest way to try DiDe: PostgreSQL/PostGIS and the app run as two containers, and the
-database tables are created automatically.
-
-```bash
-git clone https://github.com/banbar/GMT458-Final-Project-DiDE.git
+git clone https://github.com/dilamakar/GMT458-Final-Project-DiDE.git
 cd GMT458-Final-Project-DiDE
-docker compose -f docker-compose.app.yml --profile demo up -d --build
+docker compose -f docker-compose.app.yml --profile demo up -d
+# open http://localhost:3000
 ```
 
-Open `http://localhost:3000`. The `demo` profile adds 5 event types, 500 events inside the
-Hacettepe boundary and 8 test users (`expert1` … `expert8`, password `Expert123.`). Leave
-`--profile demo` out for an empty installation. For a server, copy `.env.docker.example` to
-`.env` and set real secrets; `deploy/` holds an HTTPS (Caddy) override for production.
-The routing containers in `docker-compose.yml` are separate and optional.
+The database schema (`docs/initial_setup/1_database_tables.sql`) is loaded automatically on the
+first start. The `demo` profile adds 5 event types, 500 events inside the Hacettepe boundary and
+8 test users: `expert1` … `expert8`, password `Expert123.`. Without `--profile demo` the
+installation is empty. Add `--build` to build the images locally instead of pulling them.
+
+![Docker stack running](images/ss/09-docker.png)
+
+![Images on GitHub Container Registry](images/ss/10-ghcr.png)
+
+## 5. Deployment on AWS with HTTPS
+
+| | |
+|---|---|
+| Server | AWS EC2 `t3.small` (2 vCPU, 2 GB RAM + 2 GB swap), Ubuntu 24.04, eu-central-1 (Frankfurt), Elastic IP |
+| Stack | the same `docker-compose.app.yml` + `deploy/docker-compose.prod.yml` |
+| HTTPS | Caddy reverse proxy, automatic **Let's Encrypt** certificate and renewal, HTTP → HTTPS redirect, HSTS |
+| Address | `3-76-170-24.sslip.io`, a hostname that resolves to the server's IP, so a certificate can be issued without buying a domain |
+| Open ports | 22 (key only), 80, 443; the app and database are not exposed |
+
+HTTPS matters for data collection: browsers only give the page the device's GPS position
+(`navigator.geolocation`) and camera in a secure context, so DiDE's "use my position" and photo
+capture need HTTPS on phones.
+
+`deploy/server-setup.sh` sets up a fresh server: it clones the repository, generates random
+secrets into `/opt/dide/.env` (never committed) and starts the stack.
+
+![Certificate and HTTPS response](images/ss/11-https.png)
+
+## 6. CI/CD with GitHub Actions
+
+`.github/workflows/ci-cd.yml` has three jobs:
+
+| Job | When | Steps |
+|---|---|---|
+| `test` | every push and pull request | PostGIS service container, `npm ci`, syntax check, unit + integration tests |
+| `docker` | after `test` | multi-arch build of both images; on `main` push to GHCR, tagged `latest` and with the commit SHA |
+| `deploy` | after `docker`, only on `main` and when the repository variable `DEPLOY_ENABLED` is `true` | SSH to the server, check out the commit, pull the images with that SHA, `docker compose up -d`, then a smoke test over HTTPS (`/health`, the feed and its ETag) |
+
+The SSH key is a repository secret; the server address and domain are repository variables. The
+deploy job is skipped on forks and pull requests, so the workflow is safe to merge into DiDE.
+
+![CI/CD pipeline](images/ss/12-actions.png)
+
+![Deploy job with HTTPS smoke test](images/ss/13-deploy.png)
+
+## 7. AI usage
+
+> **Note for the author:** this section must be written by me (max. one page) and has to include
+> my own prompts. The table below lists the problems that came up and how they were solved, as a
+> factual basis; the reflection and the prompt list are mine to add.
+
+**Tool used:** an AI coding assistant (Claude, Anthropic) for reading the code base, writing
+code and tests, and setting up Docker, CI/CD and the deployment. Every change was run, tested and
+measured before it was committed.
+
+**Errors that came up and how they were fixed**
+
+| Problem | Cause | Fix |
+|---|---|---|
+| The official `postgis/postgis` image runs only under slow emulation on ARM computers | the image is published for amd64 only | built `docker/db/Dockerfile` (postgres:17 + PostGIS package) for amd64 and arm64 |
+| Test users from the README could not be inserted | the database password policy rejects `12345Aa` | used `Expert123.` and documented it in the README |
+| First cache design could deadlock | a one-row version table updated by triggers is locked until commit; two writers updating events in different order wait for each other | replaced it with `pg_notify` + `LISTEN`, which is transactional and lock-free |
+| App container exited at start | `EMAIL_ENCRYPTION_KEY` default did not meet the app's key rules (letters and digits) | changed the demo default; production keys are generated on the server |
+| Two integration tests failed | Express adds its own ETag to small bodies; upstream returns `is_mine = null` (not `false`) | corrected the test assumptions, kept upstream behaviour |
+| JMeter "first visit" mode still produced 304s | `${__P(FRESH)}` is not evaluated inside a `boolProp` | changed it to `stringProp`; discarded the results and ran the matrix again |
+| Some benchmark runs overlapped | `index.js` drains queued queries on shutdown, so the next server could not bind its port while the old one kept using CPU | the runner now waits for exit, checks the port owner, and all 12 runs were repeated |
+| JMeter report folder error | parent folder did not exist | `mkdir -p` in the runner |
+| JMeter ran out of memory at 50,000 events | 100 threads each kept the decoded multi-MB feed body in memory, so the load generator, not the server, became the limit | the feed sampler keeps only an MD5 of the body, JMeter gets a 4 GB heap; the matrix was run again |
+| 1,000-event runs were slower than expected | they ran right after the 50,000-event runs, and the deleted rows were still in the table | the seed script now runs `VACUUM (ANALYZE)`; the 1,000-event runs were repeated |
+| GitHub Actions warned about Node 20 | old action versions | moved to the Node 24 based majors |
+| Demo map looked empty | the case-study boundary is the whole Ankara province, so 800 points were spread over 25,700 km² | optional `area=campus` in the seed script |
+
+**My prompts and what I learned:** *(to be written by me)*
+
+## 8. Pull request
+
+Branch **`2210674005-events-feed-cache`** contains only the contribution (no report files):
+the event feed module, tests, Docker files, CI/CD, the JMeter plan and documentation, plus the
+three small upstream fixes.
+
+Pull request: https://github.com/banbar/GMT458-Final-Project-DiDE/pull/3
+
+![Pull request](images/ss/14-pull-request.png)
+
+## References
+
+Fielding, R. T., & Taylor, R. N. (2002). Principled design of the modern Web architecture.
+*ACM Transactions on Internet Technology, 2*(2), 115–150. https://doi.org/10.1145/514183.514185
+
+Goodchild, M. F. (2007). Citizens as sensors: The world of volunteered geography.
+*GeoJournal, 69*(4), 211–221. https://doi.org/10.1007/s10708-007-9111-y
+
+Guttman, A. (1984). R-trees: A dynamic index structure for spatial searching. In *Proceedings of
+the 1984 ACM SIGMOD International Conference on Management of Data* (pp. 47–57).
+https://doi.org/10.1145/602259.602266
+
+Wang, J. (1999). A survey of web caching schemes for the Internet. *ACM SIGCOMM Computer
+Communication Review, 29*(5), 36–46. https://doi.org/10.1145/505696.505701
 
 ---
 
-## Quick Start — Localhost
-
-Follow these steps in order to clone the project and run it on your local machine.
-
-### Step 1: Clone the Repository
-
-```bash
-git clone https://github.com/Digital-Detectives-of-Environment/DiDe-Web.git
-cd DiDe-Web/
-```
-
-### Step 2: Install NPM Packages
-
-```bash
-npm install
-```
-
-### Step 3: Create the Database and Core Tables (pgAdmin 4)
-
-All database operations on localhost are done through **pgAdmin 4**.
-
-**3a — Create the database:**
-1. Open pgAdmin 4 and connect to your local server
-2. In the left panel, right-click **Databases** → **Create** → **Database**
-3. Enter `dide_db` as the database name and click **Save**
-
-
-**3b — Create the core tables:**
-1. In pgAdmin 4, with `dide_db` selected, open the **Query Tool**
-2. Click **File** → **Open File** in the Query Tool toolbar
-3. Navigate to `docs/initial_setup/1_database_tables.sql` and open it
-4. Click **▶ Execute** (or press `F5`) to run the script
-
-This creates the `users`, `event_type`, and `event` tables.
-
-### Step 4: Create the `.env` File
-
-Create a `.env` file in the project root directory. For all parameters and their descriptions, see the [Environment Variables](#environment-variables) section above.
-
-### Step 5: Start the Application
-
-```bash
-npm start
-```
-
-Open your browser and navigate to `http://localhost:3000`. The system will be up and running.
-
----
-
-## Tests and CI/CD
-
-```bash
-npm test                                   # unit tests (no database needed)
-TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:5432/postgres npm test
-                                           # + integration tests on a throw-away database
-```
-
-The integration tests create a temporary database, load `docs/initial_setup/1_database_tables.sql`,
-start `index.js` and call the API over HTTP; the database is dropped afterwards.
-`.github/workflows/ci-cd.yml` runs the tests on every push and pull request, builds the Docker
-images and, on `main`, publishes them to GHCR and deploys them when `DEPLOY_ENABLED` is set.
-
----
-
-## Event Feed Cache
-
-`GET /api/events_all` feeds the map. Citizens call it on every page load, and the earlier load
-tests in `Artillery-Analysis/` showed it as the slowest endpoint. It now:
-
-- answers **304 Not Modified** when the browser already has the current feed (ETag),
-- builds the anonymous feed **once per data change** and shares it between visitors,
-- learns about data changes from **PostgreSQL triggers + LISTEN/NOTIFY** on `event`,
-  `event_type` and `agrees`, so edits from the API, QField, the expiry sweep, other workers
-  and pgAdmin all refresh it,
-- runs the time-dependent expiry `UPDATE` at most every `EXPIRY_SWEEP_INTERVAL_MS`
-  instead of on every request,
-- accepts an optional `?bbox=minLng,minLat,maxLng,maxLat` filter (GIST index).
-
-The JSON returned is unchanged. Details and JMeter results: [docs/event-feed-cache.md](docs/event-feed-cache.md).
-
----
-
-## Adding Supervisors and Users
-
-When the system is first installed, there are no users. Users and supervisors must be added manually.
-
-### Adding Regular Users
-
-**Method 1 — Via the Registration Screen:**
-Go to the site and click the **Sign Up** button to create a new user.
-
-**Method 2 — Batch SQL Import:**
-
-*On localhost (pgAdmin 4):*
-1. Open pgAdmin 4 → select `dide_db` → open the **Query Tool**
-2. Click **File** → **Open File**, navigate to `docs/initial_setup/2_example_experts.sql`, and open it
-3. Click **▶ Execute** to run. This adds 8 test users (default password: `12345Aa`).
-
-> **Note:** the password policy that the application installs in the database requires at least
-> 8 characters with upper case, lower case and a symbol, so `12345Aa` is rejected once the app has
-> started once. Use a password such as `Expert123.` in that case.
-
-*On Ubuntu Server (terminal):*
-```bash
-sudo -u postgres psql -d dide_db -f "docs/initial_setup/2_example_experts.sql"
-```
-
-**Method 3 — Manual SQL:**
-
-*On localhost (pgAdmin 4):*
-1. Open pgAdmin 4 → select `dide_db` → open the **Query Tool**
-2. Paste the SQL below and click **▶ Execute**:
-
-```sql
-INSERT INTO public.users (username, password_hash, role, email, email_verified, is_verified, is_active)
-VALUES (
-  'your_username',
-  crypt('YourPassword123.', gen_salt('bf', 10)),
-  'user',
-  'example@email.com',
-  true, true, true
-);
-```
-
-*On Ubuntu Server (terminal):*
-```bash
-sudo -u postgres psql -d dide_db -c "
-INSERT INTO public.users (username, password_hash, role, email, email_verified, is_verified, is_active)
-VALUES (
-  'your_username',
-  crypt('YourPassword123.', gen_salt('bf', 10)),
-  'user',
-  'example@email.com',
-  true, true, true
-);"
-```
-
-### Adding a Supervisor
-
-Supervisor accounts require **two-factor authentication (2FA)**, so the creation process is different:
-
-**Step 1 — Generate a 2FA secret code:**
-```bash
-node "docs/initial_setup/generate-2fa-secret.js"
-```
-Note down the BASE32 code from the output.
-
-**Step 2 — Add the supervisor to the database:**
-
-*On localhost (pgAdmin 4):*
-1. Open pgAdmin 4 → select `dide_db` → open the **Query Tool**
-2. Paste the SQL below (replace the placeholder values) and click **▶ Execute**:
-
-```sql
-INSERT INTO public.users (
-    username, password_hash, role, name, surname, email,
-    email_verified, is_verified, is_active,
-    two_factor_secret, two_factor_enabled
-) VALUES (
-    'supervisor_name',
-    crypt('StrongPassword123.', gen_salt('bf', 10)),
-    'supervisor',
-    'FirstName', 'LastName', 'supervisor@example.com',
-    TRUE, TRUE, TRUE,
-    'GENERATED_BASE32_CODE',
-    TRUE
-);
-```
-
-*On Ubuntu Server (terminal):*
-```bash
-sudo -u postgres psql -d dide_db -c "
-INSERT INTO public.users (
-    username, password_hash, role, name, surname, email,
-    email_verified, is_verified, is_active,
-    two_factor_secret, two_factor_enabled
-) VALUES (
-    'supervisor_name',
-    crypt('StrongPassword123.', gen_salt('bf', 10)),
-    'supervisor',
-    'FirstName', 'LastName', 'supervisor@example.com',
-    TRUE, TRUE, TRUE,
-    'GENERATED_BASE32_CODE',
-    TRUE
-);"
-```
-
-**Step 3 — Set up the Authenticator app:**
-Enter the BASE32 code into Google Authenticator or a similar app on the supervisor's phone. A 6-digit verification code from this app will be required during login.
-
-For detailed examples, see the `4_adding_a_supervisor.sql` explanation in [docs/README.md](docs/README.md).
-
----
-
-## Production Deployment — Ubuntu Server
-
-Follow these steps to deploy DiDe in a production environment on Ubuntu 22.04/24.04 LTS.
-
-### 1. Connect to the Server
-
-```bash
-ssh -i your-key.pem ubuntu@SERVER_IP
-```
-
-### 2. Prepare the Project Directory
-
-```bash
-sudo mkdir -p /var/www/dide
-sudo chown -R ubuntu:ubuntu /var/www/dide
-cd /var/www/dide
-sudo apt update && sudo apt install -y git
-git clone https://github.com/Digital-Detectives-of-Environment/DiDe-Web.git
-cd DiDe-Web
-```
-
-### 3. Create the `.env` File
-
-```bash
-nano .env
-```
-
-Create your `.env` file using the parameters described in the [Environment Variables](#environment-variables) section above. Key values to update for production:
-
-- `CORS_ORIGIN=https://yourdomain.com`
-- `JWT_SECRET=a-very-strong-random-key`
-
-
-
-### 4. Run the Automated Setup Script
-
-```bash
-chmod +x "docs/initial_setup/install_dide.sh"
-sudo bash "docs/initial_setup/install_dide.sh"
-```
-
-The script will automatically:
-- Update the system and install Node.js 22, PostgreSQL, PostGIS, Nginx, UFW
-- Read database information from `.env` and create the database and tables
-- Install NPM packages
-- Start the application with PM2
-- Configure Nginx as a reverse proxy (port 80 → application port)
-
-### 5. Post-Installation Checks
-
-```bash
-pm2 status
-```
-
-### 6. SSL Certificate (HTTPS)
-
-DiDe uses **Let's Encrypt** with **Certbot** to obtain a free SSL/TLS certificate. Let's Encrypt is a free, automated certificate authority — it issues certificates based on domain ownership verification. This means **you must have a registered domain name** pointing to your server's IP address before running these commands.
-
-#### If you have never obtained a certificate before
-
-Run the following two commands. After the first completes, **close and reopen your terminal** before running the second:
-
-```bash
-sudo apt update && sudo apt install -y snapd && sudo snap install core && sudo snap refresh core
-```
-
-```bash
-sudo snap install --classic certbot && sudo ln -sf /snap/bin/certbot /usr/bin/certbot && sudo certbot --nginx -d yourdomain.com
-```
-
-Certbot will automatically detect your Nginx configuration and configure HTTPS. The certificate is valid for 90 days and **renews automatically** via a system timer.
-
-After obtaining the certificate, your site will be accessible at `https://yourdomain.com`. The `COOKIE_SECURE` flag is handled automatically by the application — no `.env` change is needed.
-
-#### If a certificate already exists (re-activating)
-
-If a certificate was previously obtained but your Nginx configuration does not reflect it (e.g. after a server rebuild), run the following command to apply the existing certificate to Nginx without requesting a new one:
-
-```bash
-sudo certbot install --nginx -d yourdomain.com
-```
-
----
-
-## Data Integration — Case Study
-
-While the system is running, you can integrate study area-specific data (buildings, roads, H3 grid, etc.) into the system. All study area data is kept in the `case_study/` folder.
-
-> The steps below apply to both **localhost** and **production**. SQL execution method differs by environment — use pgAdmin 4 on localhost, and the terminal on Ubuntu Server.
-
-### Adding Existing Data
-
-**1. Run the SQL files in the database:**
-
-*On localhost (pgAdmin 4):*
-1. Open pgAdmin 4 → select `dide_db` → open the **Query Tool**
-2. Click **File** → **Open File**, navigate to the SQL file, and open it
-3. Click **▶ Execute** to run
-
-```
-case_study/Milano/existing_data/buildings.sql
-case_study/Milano/existing_data/roads.sql
-```
-
-*On Ubuntu Server (terminal):*
-```bash
-sudo -u postgres psql -d dide_db -f case_study/Milano/existing_data/buildings.sql
-sudo -u postgres psql -d dide_db -f case_study/Milano/existing_data/roads.sql
-```
-
-**2.** Log in as a Supervisor → **Administration Panel** → **Existing Data** tab.
-
-**3.** Select the added tables and configure their visibility:
-- **Public** → visible to everyone without logging in
-- **Private** → visible only to logged-in users
-
-### Adding the Aggregation Layer
-
-**1. Run the H3 SQL file:**
-
-*On localhost (pgAdmin 4):*
-1. Open pgAdmin 4 → select `dide_db` → open the **Query Tool**
-2. Click **File** → **Open File**, navigate to `case_study/Milano/aggregation_layer/h3_milan.sql`, and open it
-3. Click **▶ Execute** to run
-
-*On Ubuntu Server (terminal):*
-```bash
-sudo -u postgres psql -d dide_db -f case_study/Milano/aggregation_layer/h3_milan.sql
-```
-
-**2.** Update the `.env` file:
-```env
-AGGREGATION_LAYER=h3_milan
-Display_Attribute=h3_index
-```
-
-**3.** Restart the application:
-```bash
-# Localhost
-npm start
-
-# Ubuntu Server
-pm2 restart dide
-```
-
-For details, see [case_study/README.md](case_study/README.md).
-
----
-
-## WFS Service Setup
-
-To set up a WFS (Web Feature Service) with GeoServer in a production environment, use the `GEOSERVER_WFS_setup.sh` script in the project root directory.
-
-### Prerequisites
-
-- DiDe must be running in a production environment (Nginx + PM2 active)
-- The `.env` file must be configured
-
-### Setup Steps
-
-**1. Run the script:**
-```bash
-sudo bash GEOSERVER_WFS_setup.sh \
-  --env-file /var/www/dide/DiDe-Web/.env \
-  --gs-admin-user admin \
-  --gs-admin-pass geoserver
-```
-
-> **Important:** The `--gs-admin-pass` value above is the initial GeoServer admin password used during setup. After installation is complete, **change this password immediately** through the GeoServer web interface: open `http://YOUR_SERVER_IP/geoserver/` in a browser → log in with your admin credentials → **Security** → **Users, Groups, Roles** → edit the `admin` user → set a new strong password.
-
-### What the Script Does
-
-- Installs **Java 17 (JRE)**
-- Downloads, installs, and creates a systemd service for **GeoServer**
-- Creates a **Flask/Gunicorn**-based authentication service (authenticates WFS requests against DiDe users)
-- Adds WFS location blocks to the **Nginx** configuration (`/wfs`, `/geoserver/wfs`)
-- Creates a **PostGIS datastore** in GeoServer
-- Publishes the `event` table (active events) as a **WFS layer**
-
-### WFS Access
-
-After setup:
-
-```bash
-# GeoServer admin panel (in browser):
-https://SERVER_IP/geoserver/
-
-# WFS GetCapabilities (GeoServer UI — no auth):
-https://SERVER_IP/geoserver/wfs?service=WFS&request=GetCapabilities
-
-# WFS with DiDe user authentication (Basic Auth):
-curl -u "username:password" "https://SERVER_IP/wfs?service=WFS&request=GetCapabilities"
-```
-
-WFS is protected by the credentials of active users with the `supervisor` role in the DiDe database. You can connect from QGIS or other GIS software using Basic Auth.
-
----
-
-## Security
-
-- Passwords hashed with **bcrypt** (10 salt rounds)
-- **JWT** token-based authentication
-- **2FA / TOTP** support for Supervisor accounts
-- **Email verification** system
-- **SQL injection protection** via parameterized queries
-- **CORS** configuration
-- **File upload** security checks
-
-**Production recommendations:**
-- Always change `JWT_SECRET` to a strong random value
-- Use HTTPS — obtain an SSL certificate with Certbot (see [SSL Certificate](#6-ssl-certificate-https))
-- Never commit your `.env` file to version control
-- Use a strong PostgreSQL password
-- Configure the server firewall (UFW)
-- Change the default GeoServer admin password after setup
-
----
-
-## Project Structure
-
-```
-dide/
-├── index.js                    ← Main server file (Express.js)
-├── package.json                ← NPM dependencies
-├── .env                        ← Environment variables (must be created — never commit)
-├── GEOSERVER_WFS_setup.sh      ← WFS service setup script
-├── i18n/                       ← Multi-language translation files
-│   ├── main.js                 ← i18n manager
-│   ├── TR.js                   ← Turkish translation
-│   ├── EN.js                   ← English translation
-│   └── IT.js                   ← Italian translation
-├── public/                     ← Frontend files
-│   ├── index.html              ← Main page
-│   ├── app.js                  ← Frontend application logic
-│   ├── index.css               ← Stylesheet
-│   ├── uploads/                ← User uploads (photos/videos)
-│   └── *.svg, *.png            ← Icon and logo files
-├── case_study/                 ← Study area data
-│   └── Milano/                 ← Example: Milan study area (set via CASE_STUDY in .env)
-│       ├── existing_data/      ← SQL data files
-│       ├── raw_data/           ← Raw data (Vector + Raster TIF files)
-│       └── aggregation_layer/  ← aggregation layer files
-├── docs/                       ← Documentation and setup files
-│   ├── initial_setup/          ← Initial setup SQL and scripts
-│   └── img/                    ← Documentation images
-└── qfield-DiDe/                ← QField mobile integration files
-```
-
----
-
-## License
-
-This project is distributed under the [GNU General Public License v3.0](LICENSE).
-
----
-
-<div align="center">
-
-
-</div>
+DiDE is licensed under the GNU GPL v3.0; this fork keeps that license.
