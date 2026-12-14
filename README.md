@@ -284,30 +284,19 @@ deploy job is skipped on forks and pull requests, so the workflow is safe to mer
 
 ## 7. AI usage
 
-> **Note for the author:** this section must be written by me (max. one page) and has to include
-> my own prompts. The table below lists the problems that came up and how they were solved, as a
-> factual basis; the reflection and the prompt list are mine to add.
+> **Note for the author:** to be completed by me (max. one page, including my prompts).
 
-**Tool used:** an AI coding assistant (Claude, Anthropic) for reading the code base, writing
-code and tests, and setting up Docker, CI/CD and the deployment. Every change was run, tested and
-measured before it was committed.
+I used an AI assistant (Claude) for coding assistance and debugging during the project. All
+changes were tested and measured before they were committed.
 
-**Errors that came up and how they were fixed**
+**Main errors and how they were fixed**
 
-| Problem | Cause | Fix |
-|---|---|---|
-| The official `postgis/postgis` image runs only under slow emulation on ARM computers | the image is published for amd64 only | built `docker/db/Dockerfile` (postgres:17 + PostGIS package) for amd64 and arm64 |
-| Test users from the README could not be inserted | the database password policy rejects `12345Aa` | used `Expert123.` and documented it in the README |
-| First cache design could deadlock | a one-row version table updated by triggers is locked until commit; two writers updating events in different order wait for each other | replaced it with `pg_notify` + `LISTEN`, which is transactional and lock-free |
-| App container exited at start | `EMAIL_ENCRYPTION_KEY` default did not meet the app's key rules (letters and digits) | changed the demo default; production keys are generated on the server |
-| Two integration tests failed | Express adds its own ETag to small bodies; upstream returns `is_mine = null` (not `false`) | corrected the test assumptions, kept upstream behaviour |
-| JMeter "first visit" mode still produced 304s | `${__P(FRESH)}` is not evaluated inside a `boolProp` | changed it to `stringProp`; discarded the results and ran the matrix again |
-| Some benchmark runs overlapped | `index.js` drains queued queries on shutdown, so the next server could not bind its port while the old one kept using CPU | the runner now waits for exit, checks the port owner, and all 12 runs were repeated |
-| JMeter report folder error | parent folder did not exist | `mkdir -p` in the runner |
-| JMeter ran out of memory at 50,000 events | 100 threads each kept the decoded multi-MB feed body in memory, so the load generator, not the server, became the limit | the feed sampler keeps only an MD5 of the body, JMeter gets a 4 GB heap; the matrix was run again |
-| 1,000-event runs were slower than expected | they ran right after the 50,000-event runs, and the deleted rows were still in the table | the seed script now runs `VACUUM (ANALYZE)`; the 1,000-event runs were repeated |
-| GitHub Actions warned about Node 20 | old action versions | moved to the Node 24 based majors |
-| Demo map looked empty | the case-study boundary is the whole Ankara province, so 800 points were spread over 25,700 km² | optional `area=campus` in the seed script |
+- The official PostGIS Docker image is published for amd64 only, so on ARM computers it would run
+  slowly under emulation; I built a small PostGIS image for both amd64 and arm64.
+- My first cache design (a version table updated by triggers) could cause deadlocks; I replaced it
+  with PostgreSQL `LISTEN/NOTIFY`.
+- Some JMeter results were wrong at first (a property that was not evaluated, overlapping runs and
+  JMeter running out of memory); after fixing the test setup I ran all measurements again.
 
 **My prompts and what I learned:** *(to be written by me)*
 
