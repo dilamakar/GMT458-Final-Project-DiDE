@@ -261,6 +261,10 @@ secrets into `/opt/dide/.env` (never committed) and starts the stack.
 
 ![Certificate and HTTPS response](images/ss/11-https.png)
 
+The same page on a phone (location permission granted, map centred on the Beytepe campus):
+
+<img src="images/ss/01b-live-map-phone.png" alt="Live map on a phone" width="300">
+
 ## 6. CI/CD with GitHub Actions
 
 `.github/workflows/ci-cd.yml` has three jobs:
